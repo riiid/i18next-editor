@@ -68,6 +68,37 @@ describe('computeUpsert', () => {
     expect(diffs).toEqual([{key: 'greeting', lang: 'ko', asIs: '안녕', toBe: '반가워', isNew: false}]);
   });
 
+  it.each(['a\\r\\nb\\tc', 'a\r\nb\tc', 'a\r\\nb\tc'])('내용이 같으면 시트 표기 %j를 보존한다', cell => {
+    const existing = [['k', '', cell, '', '']];
+    const {values, diffs, changedCells} = computeUpsert(existing, {ko: {k: 'a\r\nb\tc'}}, LANGS, KEY_COL, LANG_COL);
+    expect(values).toEqual(existing);
+    expect(diffs).toEqual([]);
+    expect(changedCells).toEqual([]);
+  });
+
+  it('중복 행 중 내용이 다른 셀만 시트 표기로 미리보고 쓴다', () => {
+    const existing = [['k', '', 'a\r\nb\tc'], ['k', '', 'old\\nb']];
+    const {values, diffs, changedCells} = computeUpsert(existing, {ko: {k: 'a\r\nb\tc'}}, LANGS, KEY_COL, LANG_COL);
+    expect(changedCells).toEqual([{r: 1, c: 2}]);
+    expect(values[0][2]).toBe('a\r\nb\tc');
+    expect(values[1][2]).toBe('a\\r\\nb\\tc');
+    expect(diffs).toEqual([{key: 'k', lang: 'ko', asIs: 'old\\nb', toBe: values[1][2], isNew: false}]);
+  });
+
+  it('새 행은 일반 역슬래시를 보존하고 제어문자만 변환해 다시 가져올 수 있다', () => {
+    const value = 'C:\\docs\\\n끝';
+    const {values, diffs} = computeUpsert([], {ko: {k: value}}, LANGS, KEY_COL, LANG_COL);
+    expect(values[0][2]).toBe('C:\\docs\\\\n끝');
+    expect(diffs[0].toBe).toBe(values[0][2]);
+    expect(parseSheetRows(values, LANGS, KEY_COL, LANG_COL)).toEqual([{key: 'k', lang: 'ko', value}]);
+  });
+
+  it('override가 리터럴 표기 자체여도 똑같은 셀을 다시 쓰지 않는다', () => {
+    const {diffs, changedCells} = computeUpsert([['k', '', 'a\\nb']], {ko: {k: 'a\\nb'}}, LANGS, KEY_COL, LANG_COL);
+    expect(diffs).toEqual([]);
+    expect(changedCells).toEqual([]);
+  });
+
   it('없는 key는 행을 추가하고 isNew=true', () => {
     const {values, diffs} = computeUpsert([], {ko: {brandnew: '새값'}}, LANGS, KEY_COL, LANG_COL);
     expect(values).toEqual([['brandnew', '', '새값', '', '']]);

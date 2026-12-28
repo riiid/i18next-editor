@@ -151,9 +151,13 @@ export async function writeData(
   }
 }
 
-// 시트 셀은 개행을 리터럴 escape("\n" 두 글자)로 보관한다(앱 문자열 관례). override/i18next는
-// 실제 제어문자를 쓰므로 pull 시 되돌린다. ponytail: \n \t \r만 처리(번역값에 진짜 역슬래시는 거의 없음).
-/** 시트 셀의 리터럴 escape를 실제 제어문자로 되돌린다(pull용). */
+// unescapeCell은 역슬래시 자체를 풀지 않으므로 두 배로 늘리지 않는다.
+// 원래부터 리터럴 \n, \t, \r인 문자열은 가져올 때 제어문자와 구별할 수 없다.
+function escapeCell(s: string): string {
+  return s.replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r');
+}
+
+/** 시트 셀의 리터럴 escape를 실제 제어문자로 되돌린다. */
 export function unescapeCell(s: string): string {
   return s.replace(/\\([ntr])/g, (_, c) => (c === 'n' ? '\n' : c === 't' ? '\t' : '\r'));
 }
@@ -216,20 +220,20 @@ export function computeUpsert(
   for (const lang of providedLangs(overrides, languages)) {
     const colIdx = langCol[lang];
     const flat = flatten(overrides[lang]);
-    for (const [key, toBe] of Object.entries(flat)) {
+    for (const [key, value] of Object.entries(flat)) {
+      const toBe = escapeCell(value);
       const rows = rowsByKey[key];
       if (rows) {
-        // diff/미리보기는 첫 행 기준(asIs), 쓰기는 값이 다른 모든 중복 행에 반영.
-        const asIs = values[rows[0]][colIdx] ?? '';
-        let changed = false;
+        // 중복 행 중 실제로 바꾸는 첫 셀의 원문을 미리보기에 표시한다.
+        let asIs: string | undefined;
         for (const idx of rows) {
-          if ((values[idx][colIdx] ?? '') !== toBe) {
-            values[idx][colIdx] = toBe;
-            changedCells.push({r: idx, c: colIdx});
-            changed = true;
-          }
+          const cell = values[idx][colIdx] ?? '';
+          if (unescapeCell(cell) === value || cell === toBe) continue;
+          asIs ??= cell;
+          values[idx][colIdx] = toBe;
+          changedCells.push({r: idx, c: colIdx});
         }
-        if (changed) diffs.push({key, lang, asIs, toBe, isNew: false});
+        if (asIs !== undefined) diffs.push({key, lang, asIs, toBe, isNew: false});
       } else {
         const idx = values.length;
         const newRow = new Array<string>(cols).fill('');

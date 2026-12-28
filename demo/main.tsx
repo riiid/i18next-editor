@@ -46,7 +46,7 @@ const resources = {
         },
         sheets: {
           title: 'Google Sheets 동기화 (선택)',
-          body: '고친 값을 회사 구글 시트에 올리거나 시트값을 가져옵니다. 설정을 넣어줬을 때만 켜집니다.',
+          body: '고친 값을 회사 구글 시트에 올리거나 시트값을 가져옵니다. 변경된 번역의 줄바꿈과 탭은 시트에 \\n, \\r, \\t로 저장합니다.',
         },
       },
 
@@ -119,7 +119,7 @@ const resources = {
         },
         sheets: {
           title: 'Google Sheets sync (optional)',
-          body: 'Push edits to a company Google Sheet or pull values from it. Only enabled when configured.',
+          body: 'Push edits to a company Google Sheet or pull values from it. Line breaks and tabs in edited translations are saved as \\n, \\r and \\t.',
         },
       },
 

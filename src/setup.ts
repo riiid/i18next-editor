@@ -8,16 +8,33 @@
 import type {i18n as I18n} from 'i18next';
 import {markValue} from './marker';
 import {applyOverrides, initOverrideBase, loadOverrides} from './overrides';
-import type {Language} from './types';
+import {NS, type Language} from './types';
 
 const SETUP_KEY = '__i18nEditorSetup';
 
-export function setupI18nEditor(i18n: I18n, languages: Language[]): void {
+export function setupI18nEditor(i18n: I18n, languages: Language[]): Promise<void> {
   // 가드도 i18n 인스턴스에 둔다. 모듈 전역 플래그는 Fast Refresh로 리셋되면 중복 setup을 부르고,
   // 인스턴스 가드는 등록된 closure가 같은 i18n 객체를 거치므로 재등록 없이도 일관적이다.
-  const host = i18n as I18n & {[SETUP_KEY]?: boolean};
-  if (host[SETUP_KEY]) return;
-  host[SETUP_KEY] = true;
+  const host = i18n as I18n & {[SETUP_KEY]?: Promise<void>};
+  // StrictMode나 패널 재열기도 진행 중인 언어 로드를 함께 기다린다.
+  host[SETUP_KEY] ??= initialize(i18n, languages).catch(error => {
+    delete host[SETUP_KEY];
+    throw error;
+  });
+  return host[SETUP_KEY];
+}
+
+async function initialize(i18n: I18n, languages: Language[]): Promise<void> {
+  // 저장된 override를 먼저 주입하면 i18next가 해당 언어를 이미 로드한 것으로 본다.
+  if (i18n.modules?.backend) {
+    const missing = languages.filter(lng => !i18n.hasResourceBundle(lng, NS));
+    if (missing.length) {
+      await i18n.loadLanguages(missing);
+      // loadLanguages는 백엔드 오류가 있어도 resolve할 수 있다.
+      const failed = missing.filter(lng => !i18n.hasResourceBundle(lng, NS));
+      if (failed.length) throw new Error(`원본 번역을 불러오지 못했습니다 (${failed.join(', ')}).`);
+    }
+  }
 
   i18n.use({
     type: 'postProcessor',

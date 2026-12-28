@@ -21,7 +21,7 @@ const resources = {
       usage: {
         heading: '사용 방법',
         step1: '도구가 설치된 환경(보통 개발/테스트 화면)에서 서비스를 엽니다.',
-        step2: 'Ctrl+Shift+D (mac ⌘+Shift+D) 로 편집 패널을 엽니다.',
+        step2: 'Ctrl+Shift+D (mac ⌘+Shift+D) 로 편집 패널을 엽니다. 처음 열 때 지원 언어의 번역을 불러옵니다.',
         step3: '고치고 싶은 화면 속 글자를 클릭합니다.',
         step4: '패널에서 언어별 값(한/일/영...)을 수정하면 화면에 바로 반영됩니다.',
         step5: '구글 시트 기능이 켜져 있으면 수정값을 시트에 저장하거나 시트값을 불러옵니다.',
@@ -94,7 +94,7 @@ const resources = {
       usage: {
         heading: 'How to use',
         step1: 'Open the service in an environment where the tool is installed (usually dev/test).',
-        step2: 'Press Ctrl+Shift+D (mac ⌘+Shift+D) to open the editor panel.',
+        step2: 'Press Ctrl+Shift+D (mac ⌘+Shift+D) to open the editor panel. The editor loads translations for all supported languages on first open.',
         step3: 'Click the on-screen text you want to edit.',
         step4: 'Edit the per-language values in the panel; the screen updates instantly.',
         step5: 'If Google Sheets sync is on, push edits to the sheet or pull values from it.',

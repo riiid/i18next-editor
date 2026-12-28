@@ -1,7 +1,9 @@
+import {parseSheetRows} from './sheets';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import type {i18n as I18n} from 'i18next';
 import {getPath} from './paths';
 import {
+  applySheetValues,
   clearOverrides,
   getBaseValue,
   getEffectiveValue,
@@ -167,5 +169,62 @@ describe('setOverrideValue', () => {
     expect(getPath(saved.en, KEY)).toBe('asdf'); // en 유지
     expect(getPath(saved.ja, KEY)).toBeUndefined(); // ja 빈 문자열 쓰레기 없음
     expect(getPath(saved.ko, KEY)).toBeUndefined(); // ko 원복
+  });
+});
+
+describe('applySheetValues', () => {
+  it('5,000행의 두 언어를 저장·리렌더 각 1회, 번들 갱신은 언어당 1회로 반영한다', () => {
+    const i18n = mockI18n();
+    const rows = Array.from({length: 5000}, (_, i) => [`title${i}`, `제목${i}`, `Title ${i}`]);
+    BASE.ko = Object.fromEntries(rows.map(([key]) => [key, '원본']));
+    const languages = ['ko', 'en', 'ja'];
+    initOverrideBase(i18n, languages);
+    const cells = parseSheetRows(rows, languages, 0, {ko: 1, en: 2, ja: 3});
+    const save = vi.spyOn(window.localStorage, 'setItem');
+    try {
+      const {next, count} = applySheetValues(i18n, {}, languages, cells);
+      expect(count).toBe(10000);
+      expect(next).toEqual({
+        ko: Object.fromEntries(rows.map(([key, ko]) => [key, ko])),
+        en: Object.fromEntries(rows.map(([key, , en]) => [key, en])),
+      });
+      expect(loadOverrides()).toEqual(next);
+      expect(save).toHaveBeenCalledOnce();
+      expect(i18n.changeLanguage).toHaveBeenCalledOnce();
+      expect(i18n.addResourceBundle).toHaveBeenCalledTimes(2);
+      for (const lang of ['ko', 'en']) {
+        expect(i18n.addResourceBundle).toHaveBeenCalledWith(lang, 'translation', next[lang], true, true);
+      }
+    } finally {
+      save.mockRestore();
+    }
+  });
+
+  it('중복 키, 원본 복귀, 미등록 키를 기존 순차 적용과 동일하게 처리한다', () => {
+    const original = {ko: {games: {'type-type': {description: '임시', name: '유지'}}}};
+    const cells = parseSheetRows(
+      [[KEY, '변경'], [KEY, '변경'], ['unknown', '무시'], [KEY, KO_BASE, 'New']],
+      ['ko', 'en'], 0, {ko: 1, en: 2}
+    );
+    const i18n = mockI18n();
+    const {next, count} = applySheetValues(i18n, original, ['ko', 'en'], cells);
+    expect(count).toBe(3);
+    expect(getPath(original.ko, KEY)).toBe('임시');
+    expect(i18n.addResourceBundle).toHaveBeenCalledWith('ko', 'translation',
+      {games: {'type-type': {description: KO_BASE, name: '유지'}}}, true, true);
+    const prev = mockI18n();
+    let expected = setOverrideValue(prev, original, 'ko', KEY, '변경');
+    expected = setOverrideValue(prev, expected, 'ko', KEY, KO_BASE);
+    expected = setOverrideValue(prev, expected, 'en', KEY, 'New');
+    expect(next).toEqual(expected);
+  });
+
+  it('변경이 없으면 저장과 화면 갱신을 건너뛴다', () => {
+    const i18n = mockI18n();
+    const result = applySheetValues(i18n, {}, ['ko'], [{key: KEY, lang: 'ko', value: KO_BASE}]);
+    expect(result.count).toBe(0);
+    expect(window.localStorage.length).toBe(0);
+    expect(i18n.addResourceBundle).not.toHaveBeenCalled();
+    expect(i18n.changeLanguage).not.toHaveBeenCalled();
   });
 });

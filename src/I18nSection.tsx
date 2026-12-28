@@ -88,6 +88,7 @@ export default function I18nSection({i18n, languages: languagesProp, fallbackLng
   const [showAll, setShowAll] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
   const [lang, setLang] = useState<Language>(() => getLanguage(i18n.language, languages, fallbackLng));
+  const [setupMessage, setSetupMessage] = useState('원본 번역을 불러오는 중…');
   const [overrides, setOverrides] = useState<Overrides>({});
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<Language, string>>({});
@@ -120,8 +121,21 @@ export default function I18nSection({i18n, languages: languagesProp, fallbackLng
 
   useEffect(() => {
     // 마커 postProcessor 등록 + base 스냅샷 + 저장된 override 적용.
-    setupI18nEditor(i18n, languages);
-    setOverrides(loadOverrides());
+    let active = true;
+    setSetupMessage('원본 번역을 불러오는 중…');
+    setupI18nEditor(i18n, languages).then(
+      () => {
+        if (!active) return;
+        setOverrides(loadOverrides());
+        setSetupMessage('');
+      },
+      (error: Error) => {
+        if (active) setSetupMessage(error.message);
+      }
+    );
+    return () => {
+      active = false;
+    };
   }, [i18n, languages]);
 
   // 현재 표시 언어를 i18next와 동기화(다른 경로로 바뀌어도 패널에 반영).
@@ -299,6 +313,8 @@ export default function I18nSection({i18n, languages: languagesProp, fallbackLng
     },
     [overrides, languages, i18n]
   );
+
+  if (setupMessage) return <div ref={rootRef}>{setupMessage}</div>;
 
   // 하이라이트 오버레이. devtool 패널(z 2147483647)보다 낮은 z로 두고, 패널 div 바깥(shadow root
   // 직속)에 portal한다. 패널 안에 두면 패널이 stacking context라 z를 낮춰도 패널 위에 그려진다.

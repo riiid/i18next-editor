@@ -153,6 +153,14 @@ export function setOverrideValue(i18n: I18n, overrides: Overrides, lng: Language
   const next: Overrides = {...overrides, [lng]: structuredClone(overrides[lng] ?? {})};
   const bundle = next[lng] as Record<string, unknown>;
 
+  updateBundle(bundle, lng, key, value);
+  saveOverrides(next);
+  applyBundle(i18n, lng, bundle);
+  forceRerender(i18n);
+  return next;
+}
+
+function updateBundle(bundle: Record<string, unknown>, lng: Language, key: string, value: string): void {
   // base가 없는 언어(en/ja 등)는 getBaseValue가 undefined이므로 ''로 정규화해 비교한다.
   // 이렇게 해야 "빈 값"이 빈 문자열 override로 잘못 저장되지 않고 원본으로 복귀(=삭제)된다.
   if (value === (getBaseValue(lng, key) ?? '')) {
@@ -160,12 +168,39 @@ export function setOverrideValue(i18n: I18n, overrides: Overrides, lng: Language
   } else {
     setPath(bundle, key, value);
   }
+}
 
-  saveOverrides(next);
+function applyBundle(i18n: I18n, lng: Language, bundle: Record<string, unknown>): void {
   // base + override를 합쳐 해당 서브트리를 다시 심는다(삭제 케이스도 base로 복귀).
   // base는 addResourceBundle(deep)에 의해 mutate되므로 오염 전 스냅샷에서 읽는다.
   const baseBundle = (baseSnapshot[lng] ?? {}) as Record<string, unknown>;
   i18n.addResourceBundle(lng, NS, deepMerge(baseBundle, bundle), true, true);
+}
+
+/** 중복 키도 시트 순서대로 비교하되 저장과 화면 갱신은 마지막에 한 번만 한다. */
+export function applySheetValues(
+  i18n: I18n,
+  overrides: Overrides,
+  languages: Language[],
+  cells: {key: string; lang: Language; value: string}[]
+) {
+  const next = {...overrides};
+  const changed = new Map<Language, Record<string, unknown>>();
+  let count = 0;
+  for (const {key, lang, value} of cells) {
+    if (!keyExistsInBase(languages, key) || value === getEffectiveValue(next, lang, key)) continue;
+    let bundle = changed.get(lang);
+    if (!bundle) {
+      bundle = structuredClone(overrides[lang] ?? {});
+      next[lang] = bundle;
+      changed.set(lang, bundle);
+    }
+    updateBundle(bundle, lang, key, value);
+    count++;
+  }
+  if (!count) return {next: overrides, count};
+  saveOverrides(next);
+  for (const [lang, bundle] of changed) applyBundle(i18n, lang, bundle);
   forceRerender(i18n);
-  return next;
+  return {next, count};
 }

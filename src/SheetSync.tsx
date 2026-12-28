@@ -9,7 +9,7 @@ import type {i18n as I18n} from 'i18next';
 import {Download, ExternalLink, FileSpreadsheet, Upload} from 'lucide-react';
 import {Button} from './components/ui/button';
 import {SectionLabel} from './components/ui/section-label';
-import {getEffectiveValue, keyExistsInBase, type Overrides, setOverrideValue} from './overrides';
+import {applySheetValues, type Overrides} from './overrides';
 import type {Language, SheetsConfig} from './types';
 import {computeUpsert, type Diff, getAccessToken, numCols, parseSheetRows, providedLangs, readData, sameDiffs, writeData} from './sheets';
 import SheetPushPreview from './SheetPushPreview';
@@ -68,7 +68,7 @@ export default function SheetSync({i18n, languages, sheets, overrides, setOverri
     currentByKey: Record<string, Record<Language, string>>;
   } | null>(null);
 
-  // 시트의 번역값을 읽어 override로 주입한다(base와 같은 값은 setOverrideValue가 자동으로 버림).
+  // 시트의 번역값을 읽어 override에 일괄 반영한다.
   const pullFromSheet = useCallback(async () => {
     if (!(await ask('시트의 번역값을 가져와 현재 override에 덮어씁니다. 진행할까요?'))) return;
     setBusy(true);
@@ -76,15 +76,9 @@ export default function SheetSync({i18n, languages, sheets, overrides, setOverri
     try {
       const token = await getAccessToken(sheets.clientId);
       const rows = await readData(token, sheets.spreadsheetId, sheets.tab, numCols(sheets.keyCol, sheets.langCol));
-      let acc = overrides;
-      let count = 0;
-      for (const {key, lang, value} of parseSheetRows(rows, languages, sheets.keyCol, sheets.langCol)) {
-        if (!keyExistsInBase(languages, key)) continue; // base에 없는 키는 무시
-        if (value === getEffectiveValue(acc, lang, key)) continue;
-        acc = setOverrideValue(i18n, acc, lang, key, value);
-        count += 1;
-      }
-      setOverrides(acc);
+      const cells = parseSheetRows(rows, languages, sheets.keyCol, sheets.langCol);
+      const {next, count} = applySheetValues(i18n, overrides, languages, cells);
+      setOverrides(next);
       onAfterPull?.();
       setStatus(`시트에서 가져옴: ${count}건 반영`);
     } catch (e) {
